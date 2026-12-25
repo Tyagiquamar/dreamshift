@@ -78,3 +78,9 @@ test("isQuotable: a question on a card shows in the card, not as a quotable mess
   assert.equal(isQuotable(q, new Set()), false);
   assert.equal(isQuotable({ ...q, queued: true }, new Set()), true);
 });
+
+test("a message of picked elements only has no text to quote", () => {
+  const pick = 'Elements picked in the local browser (each one\'s screenshot is the image named):\n- [image #1]: <button id="save"> "Save"\n  selector: #save';
+  assert.equal(excerptOf(pick), "");
+  assert.equal(isQuotable({ id: "p1", kind: "user", by: "person", text: pick }, new Set()), false);
+});
