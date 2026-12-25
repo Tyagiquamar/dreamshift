@@ -243,6 +243,20 @@ test("toSlackText: a decomposed accent after here is still part of the word (#76
   assert.ok(!toSlackText(nfd, []).includes("<!here>"));
 });
 
+test("toSlackText: a mention inside a code span or fenced block stays as typed (#6976)", async () => {
+  const { toSlackText } = await import("./slackview.ts");
+  const people = [{ id: "U123", name: "alex" }];
+  assert.equal(toSlackText("npm install @alex/tool", people), "npm install <@U123>/tool");
+  assert.equal(toSlackText("`npm install @alex/tool`", people), "`npm install @alex/tool`");
+  assert.equal(toSlackText("run ```\nnpm install @alex/tool\n```", people), "run ```\nnpm install @alex/tool\n```");
+  assert.equal(toSlackText("`@alex` and @alex", people), "`@alex` and <@U123>");
+  assert.equal(toSlackText("`@here` then @here", []), "`@here` then <!here>");
+  assert.equal(toSlackText("`a & b < c`", people), "`a &amp; b &lt; c`");
+  assert.equal(toSlackText("`<@U9>` and `<https://example.com>`", people), "`&lt;@U9&gt;` and `&lt;https://example.com&gt;`");
+  // A fence without its closing fence is no code block, as in parseMrkdwn.
+  assert.equal(toSlackText("```\n@alex and @here", []), "```\n@alex and <!here>");
+});
+
 test("compose: a vowel sign belongs to the name", async () => {
   const { insertMention, mentionQuery, toSlackText } = await import("./slackview.ts");
   const people = [{ id: "U1", name: "राम" }, { id: "U2", name: "प्रिया" }];

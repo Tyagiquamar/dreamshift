@@ -233,8 +233,43 @@ export function insertMention(text: string, start: number, caret: number, name: 
   return { text: text.slice(0, start) + ins + after, caret: start + ins.length };
 }
 
+/** Code spans (`…`) and fenced blocks (```…```) as the person typed them: mentions in them stay text, not Slack
+ *  markup. A fence without its closing fence is no code block, as in parseMrkdwn, so its text is read as usual. */
+function keepCode(text: string, mask: (code: string) => string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const at = text.indexOf("`", i);
+    if (at < 0) return out + text.slice(i);
+    out += text.slice(i, at);
+    let n = 1;
+    while (text[at + n] === "`") n++;
+    const ticks = "`".repeat(n);
+    if (n >= 3) {
+      const end = text.indexOf(ticks, at + n);
+      if (end >= 0) {
+        out += mask(text.slice(at, end + n));
+        i = end + n;
+        continue;
+      }
+    } else if (n === 1) {
+      const end = text.indexOf("`", at + 1);
+      const nl = text.indexOf("\n", at + 1);
+      if (end > at + 1 && (nl < 0 || end < nl)) {
+        out += mask(text.slice(at, end + 1));
+        i = end + 1;
+        continue;
+      }
+    }
+    out += ticks;
+    i = at + n;
+  }
+  return out;
+}
+
 /** The reply as Slack takes it: "@Name" of a known person becomes a real mention (<@ID>), the longest names first, only
- *  at a word end; &, < and > are escaped as Slack wants (a mention or a link already in Slack's own form stays). */
+ *  at a word end, outside code spans and fenced blocks (where a package name such as @alex/tool stays as typed);
+ *  &, < and > are escaped as Slack wants (a mention or a link already in Slack's own form stays). */
 export function toSlackText(text: string, people: Member[]): string {
   const names = new Map<string, string>();
   for (const p of people) for (const n of [p.name, p.full]) if (n && !names.has(n.toLowerCase())) names.set(n.toLowerCase(), p.id);
@@ -242,7 +277,9 @@ export function toSlackText(text: string, people: Member[]): string {
   const keep: string[] = [];
   // Match names before escaping the text. Keep Slack markup intact through that final escape.
   const preserve = (value: string) => `\u0000${keep.push(value) - 1}\u0000`;
-  let out = text.replace(/<(@[UW][A-Z0-9]+|#[CG][A-Z0-9]+(\|[^<>]*)?|!(here|channel|everyone)|https?:[^<>\s|]+(?:\|[^<>\r\n]*)?)>/g, preserve);
+  const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let out = keepCode(text, (code) => preserve(escape(code)));
+  out = out.replace(/<(@[UW][A-Z0-9]+|#[CG][A-Z0-9]+(\|[^<>]*)?|!(here|channel|everyone)|https?:[^<>\s|]+(?:\|[^<>\r\n]*)?)>/g, preserve);
   // The lookbehind reads the text itself, so "@Ana and @Bo" finds both.
   // Protect only the @ signs in bare URLs so the rest of the URL still gets normal Slack escaping.
   out = out.replace(/https?:\/\/[^\s<>]+/gi, (url) => url.replace(/@/g, () => `\u0000${keep.push("@") - 1}\u0000`));
