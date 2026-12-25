@@ -291,7 +291,7 @@ export function toSlackText(text: string, people: Member[]): string {
     if (special) return preserve(`<!${special[1]}>`) + rest.slice(special[1].length);
     return all;
   });
-  out = out.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  out = escape(out);
   // "> " at a line start stays a quote.
   out = out.replace(/(^|\n)&gt; /g, "$1> ");
   return out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => keep[Number(i)]);
